@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>STUMBLE</title>
+<style>
+  :root{
+    --ground:#08312F; --panel:#0C3B38; --rule:#17544F; --bone:#F0EAD8;
+    --amber:#F0B429; --plum:#9C5378; --chalk:#86A29C; --ok:#5FBFA0; --bad:#D4573F;
+    --mono: ui-monospace,"SF Mono",Menlo,Consolas,"Courier New",monospace;
+    --sans: "Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic","Noto Sans JP",system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;min-height:100vh;background:var(--ground);color:var(--bone);
+    font-family:var(--sans);padding:20px 16px 48px;}
+  .inner{max-width:640px;margin:0 auto;}
+
+  .top{display:flex;align-items:baseline;justify-content:space-between;
+    border-bottom:1px solid var(--rule);padding-bottom:10px;}
+  .mark{font-family:var(--mono);font-size:13px;letter-spacing:.34em;color:var(--amber);font-weight:700;}
+  .tally{font-family:var(--mono);font-size:11px;color:var(--chalk);letter-spacing:.12em;}
+
+  .probe{display:flex;flex-wrap:wrap;gap:10px;font-family:var(--mono);font-size:10px;
+    letter-spacing:.08em;padding:9px 0 12px;color:var(--chalk);}
+  .probe .ok{color:var(--ok);} .probe .ng{color:var(--bad);}
+  .probe .right{margin-left:auto;color:var(--amber);}
+
+  .keyrow{border-top:1px dashed var(--rule);border-bottom:1px dashed var(--rule);
+    padding:10px 0;margin-bottom:20px;display:flex;gap:8px;align-items:center;}
+  .keyrow label{font-family:var(--mono);font-size:10px;color:var(--chalk);letter-spacing:.1em;
+    white-space:nowrap;}
+  .keyrow input{flex:1;min-width:0;background:var(--panel);border:1px solid var(--rule);
+    color:var(--bone);font-family:var(--mono);font-size:11px;padding:7px 8px;border-radius:2px;}
+  .keyrow input:focus{outline:2px solid var(--amber);outline-offset:1px;}
+
+  .card{background:var(--bone);border-radius:2px;overflow:hidden;box-shadow:0 18px 40px rgba(0,0,0,.35);}
+  .frame{background:#DED6C2;display:flex;align-items:center;justify-content:center;min-height:200px;}
+  .frame img{display:block;width:100%;height:auto;max-height:64vh;object-fit:contain;
+    animation:rise .5s ease both;}
+  @keyframes rise{from{opacity:0;transform:scale(.985)}to{opacity:1;transform:none}}
+  .blank{padding:40px 22px;text-align:center;color:#6B655A;font-size:13.5px;line-height:1.9;
+    white-space:pre-line;}
+
+  .label{padding:12px 14px;border-top:2px solid var(--ground);color:#22201B;}
+  .cap{font-size:15px;font-weight:700;line-height:1.45;margin:0 0 6px;}
+  .meta{font-family:var(--mono);font-size:10.5px;line-height:1.65;color:#5C574C;word-break:break-word;}
+  .meta a{color:#1F5D57;text-decoration:none;border-bottom:1px solid #9DB8B3;}
+  .badge{display:inline-block;font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;
+    padding:2px 6px;border-radius:2px;margin-right:6px;vertical-align:1px;color:var(--bone);
+    background:#8A7B3F;}
+  .badge.ai{background:#1F5D57;}
+
+  .dials{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--rule);
+    border:1px solid var(--rule);margin-top:18px;}
+  .dial{background:var(--panel);padding:11px 10px;min-height:52px;}
+  .dial-k{font-family:var(--mono);font-size:9px;letter-spacing:.22em;color:var(--chalk);margin-bottom:5px;}
+  .dial-v{font-size:13px;font-weight:700;line-height:1.3;}
+  .spin .dial-v{opacity:.55;}
+  .kw{font-family:var(--mono);font-size:11px;color:var(--amber);margin-top:10px;
+    letter-spacing:.05em;min-height:16px;word-break:break-all;}
+
+  .ledger{font-family:var(--mono);font-size:10.5px;color:var(--chalk);line-height:1.9;
+    margin-top:14px;padding-top:12px;border-top:1px dashed var(--rule);}
+  .ledger b{color:var(--bone);font-weight:700;}
+  .ledger .x{color:var(--plum);}
+  .alert{font-size:12.5px;line-height:1.75;color:var(--bad);margin-top:14px;
+    border-left:2px solid var(--bad);padding-left:10px;}
+
+  .go{width:100%;margin-top:24px;padding:19px;border:none;border-radius:2px;
+    background:var(--amber);color:#231A05;font-family:var(--sans);font-size:16px;font-weight:800;
+    letter-spacing:.08em;cursor:pointer;transition:transform .1s,filter .15s;}
+  .go:hover:not(:disabled){filter:brightness(1.07);}
+  .go:active:not(:disabled){transform:translateY(2px);}
+  .go:disabled{background:var(--panel);color:var(--chalk);cursor:progress;}
+  .go:focus-visible{outline:3px solid var(--bone);outline-offset:3px;}
+  .hint{font-family:var(--mono);font-size:10px;color:var(--chalk);text-align:center;
+    margin-top:9px;letter-spacing:.1em;}
+
+  .strip{display:flex;gap:6px;overflow-x:auto;margin-top:26px;padding-bottom:6px;}
+  .strip button{flex:0 0 auto;width:54px;height:54px;padding:0;border:1px solid var(--rule);
+    border-radius:2px;overflow:hidden;background:var(--panel);cursor:pointer;}
+  .strip img{width:100%;height:100%;object-fit:cover;display:block;}
+  .strip button:focus-visible{outline:2px solid var(--amber);outline-offset:2px;}
+
+  @media (prefers-reduced-motion: reduce){ .frame img{animation:none;} .go{transition:none;} }
+</style>
+</head>
+<body>
+<div class="inner">
+  <div class="top">
+    <div class="mark">STUMBLE</div>
+    <div class="tally">送り出した枚数 <span id="tally">000</span></div>
+  </div>
+
+  <div class="probe" id="probe">
+    <span>外部通信 …</span><span>画像表示 …</span><span>色調測定 …</span>
+  </div>
+
+  <div class="keyrow">
+    <label for="key">AI審査キー（任意）</label>
+    <input id="key" type="password" placeholder="sk-ant-… 空欄ならルール判定のみ" autocomplete="off">
+  </div>
+
+  <div class="card">
+    <div class="frame" id="frame">
+      <div class="blank" id="blank">まだ1枚も出ていません。
+ボタンを押すと条件を引き直して、1枚だけ探します。</div>
+    </div>
+    <div class="label" id="label" hidden>
+      <p class="cap" id="cap"></p>
+      <div class="meta" id="metaline"></div>
+    </div>
+  </div>
+
+  <div class="dials" id="dials">
+    <div class="dial"><div class="dial-k">ジャンル</div><div class="dial-v" id="d0">—</div></div>
+    <div class="dial"><div class="dial-k">色調</div><div class="dial-v" id="d1">—</div></div>
+    <div class="dial"><div class="dial-k">選び方</div><div class="dial-v" id="d2">—</div></div>
+  </div>
+  <div class="kw" id="kw"></div>
+
+  <div class="ledger" id="ledger" hidden></div>
+  <div class="alert" id="alert" hidden></div>
+
+  <button class="go" id="go">1枚さがす</button>
+  <div class="hint">SPACE キーでも送り出せます</div>
+
+  <div class="strip" id="strip"></div>
+</div>
+
+<script>
+/* ============================================================
+   0. 何が起きても画面に出す（黙って固まらせない）
+   ============================================================ */
+function fatal(msg){
+  const a=document.getElementById("alert");
+  if(a){ a.hidden=false; a.textContent="エラー: "+msg; }
+}
+window.addEventListener("error", e=>fatal(e.message+" @"+(e.lineno||"?")));
+window.addEventListener("unhandledrejection", e=>fatal(String(e.reason&&e.reason.message||e.reason)));
+
+/* ============================================================
+   1. ランダムの材料
+   ============================================================ */
+const GENRES = [
+  { label:"路地",     hint:"街の路地・裏通り・階段のある坂道", seeds:["路地","商店街","石段 坂道","裏通り","町並み"] },
+  { label:"市場",     hint:"市場・屋台・店先に並ぶ品物",       seeds:["市場","屋台","朝市","魚market","青果店"] },
+  { label:"山",       hint:"山・谷・岩場・高原",               seeds:["山脈","渓谷","高原","火山","登山道"] },
+  { label:"水辺",     hint:"海岸・川・湖・港",                 seeds:["漁港","海岸","湖","河川","運河"] },
+  { label:"台所",     hint:"料理・食卓・調理場",               seeds:["郷土料理","麺類","パン","菓子","food market"] },
+  { label:"乗りもの", hint:"鉄道・船・自転車・古い車",         seeds:["蒸気機関車","漁船","路面電車","自転車","フェリー"] },
+  { label:"生きもの", hint:"動物・鳥・虫の生態写真",           seeds:["野鳥","哺乳類","猫","昆虫","水族館"] },
+  { label:"手しごと", hint:"職人の作業・道具・工房",           seeds:["陶芸","鍛冶","織物","木工","ガラス工芸"] },
+  { label:"祭り",     hint:"祭礼・行列・民俗行事",             seeds:["祭り","神輿","盆踊り","花火大会","山車"] },
+  { label:"廃と再生", hint:"廃墟・工場・使われなくなった場所", seeds:["廃墟","工場","廃線","近代化遺産","炭鉱"] },
+  { label:"部屋",     hint:"室内・窓辺・棚のある空間",         seeds:["図書館","書店","喫茶店","民家 内部","蔵"] },
+  { label:"空",       hint:"空・雲・天気・光",                 seeds:["雲","朝焼け","霧","雪景色","星空"] },
+];
+
+// d は色相環上の角度差（0〜180）。差が小さいほど 1 に近づく。
+const hueNear = (h,t,span)=>{ const d=Math.abs(((h-t+540)%360)-180); return Math.max(0,1-d/span); };
+const TONES = [
+  { label:"暖色",         score:c=>hueNear(c.h,25,70)*(0.4+c.s) },
+  { label:"寒色",         score:c=>hueNear(c.h,205,75)*(0.4+c.s) },
+  { label:"緑がち",       score:c=>hueNear(c.h,110,60)*(0.4+c.s) },
+  { label:"高彩度",       score:c=>c.s*1.6 },
+  { label:"淡い",         score:c=>(1-c.s)*(0.3+c.l) },
+  { label:"深い",         score:c=>(1-c.l)*(0.6+0.4*c.s) },
+  { label:"モノクローム", score:c=>1-c.s*2.2 },
+];
+
+const PICKERS = [
+  { label:"色調が最も近い順",   order:l=>l },
+  { label:"上位5枚からランダム", order:l=>shuffle(l.slice(0,5)).concat(l.slice(5)) },
+  { label:"解像度が高い順",     order:l=>[...l].sort((a,b)=>b.w*b.h-a.w*a.h) },
+  { label:"横長な順",           order:l=>[...l].sort((a,b)=>b.w/b.h-a.w/a.h) },
+  { label:"縦長な順",           order:l=>[...l].sort((a,b)=>b.h/b.w-a.h/a.w) },
+  { label:"完全にランダム",     order:l=>shuffle(l) },
+];
+
+/* ============================================================
+   2. 除外ルール
+   ============================================================ */
+// 検索キーワードと結果タイトルから外す語。カテゴリ単位の代表語のみ。
+// 実運用では専門の禁止語リストをサーバ側に置き、ここは最終防波堤にする。
+const BLOCKED = [
+  "porn","nude","nudity","naked","erotic","erotica","fetish","lingerie",
+  "gore","corpse","dead body","execution","massacre","torture","mutilat","suicide",
+  "self-harm","lynch","beheading","atrocity","autopsy",
+  "weapon","rifle","pistol","firearm","explosive","grenade","ammunition",
+  "cocaine","heroin","narcotic","overdose","drug abuse",
+  "nazi","supremac","terroris","extremis","hate speech",
+  "死体","遺体","殺害","処刑","虐殺","自殺","拷問","わいせつ","裸体","全裸","半裸","性的","薬物","覚醒剤","テロ","銃",
+];
+// 画像そのものだけでは意味が完結しないものを示す語
+const EXPLANATORY = [
+  "diagram","schematic","flowchart","flow chart","chart","graph","infographic","timeline",
+  "map of","map,","karte","carte de","mapa","cartogram","atlas","plan of","floor plan",
+  "blueprint","cross-section","cross section","elevation of","layout of",
+  "logo","icon","pictogram","coat of arms","blazon","seal of","emblem","flag of",
+  "screenshot","screen shot","user interface","table of","fig.","figure ","scale bar",
+  "sheet music","notation","stamp","postage","banknote","barcode","qr code",
+  "page from","scan of","manuscript","certificate","letterhead",
+  "地図","路線図","系統図","模式図","断面図","設計図","相関図","分布図","組織図","見取り図","間取り図",
+  "図解","図表","グラフ","楽譜","紋章","家紋","国旗","旗章","ロゴ","切手","紙幣","スクリーンショット",
+];
+// 「図」を含むが説明図ではない語。これを取り除いてなお「図」が残れば説明図とみなす。
+const FIG_SAFE = ["図書","図鑑","図工","図案","構図","意図","合図"];
+function isExplanatory(s){
+  if(hasWord(s, EXPLANATORY)) return true;
+  let t = String(s||"");
+  FIG_SAFE.forEach(w=>{ t = t.split(w).join(""); });
+  return t.includes("図");
+}
+
+/* ============================================================
+   3. 小道具
+   ============================================================ */
+const $ = id => document.getElementById(id);
+const rand = a => a[Math.floor(Math.random()*a.length)];
+function shuffle(a){ const x=[...a]; for(let i=x.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [x[i],x[j]]=[x[j],x[i]]; } return x; }
+const hasWord = (s,list)=>{ const t=(s||"").toLowerCase(); return list.some(w=>t.includes(w)); };
+
+function rgbToHsl(r,g,b){
+  r/=255; g/=255; b/=255;
+  const mx=Math.max(r,g,b), mn=Math.min(r,g,b), l=(mx+mn)/2;
+  let h=0,s=0;
+  if(mx!==mn){
+    const d=mx-mn;
+    s = l>0.5 ? d/(2-mx-mn) : d/(mx+mn);
+    if(mx===r) h=(g-b)/d+(g<b?6:0); else if(mx===g) h=(b-r)/d+2; else h=(r-g)/d+4;
+    h*=60;
+  }
+  return [h,s,l];
+}
+
+function loadImage(url, ms=9000){
+  return new Promise(resolve=>{
+    const img=new Image(); let done=false;
+    const t=setTimeout(()=>{ if(!done){done=true;resolve(null);} }, ms);
+    img.crossOrigin="anonymous";
+    img.onload=()=>{ if(!done){done=true;clearTimeout(t);resolve(img);} };
+    img.onerror=()=>{
+      const p=new Image();
+      p.onload=()=>{ if(!done){done=true;clearTimeout(t);p.tainted=true;resolve(p);} };
+      p.onerror=()=>{ if(!done){done=true;clearTimeout(t);resolve(null);} };
+      p.src=url;
+    };
+    img.src=url;
+  });
+}
+
+function colorOf(img){
+  if(!img || img.tainted) return null;
+  try{
+    const n=32, cv=document.createElement("canvas");
+    cv.width=n; cv.height=n;
+    const ctx=cv.getContext("2d",{willReadFrequently:true});
+    ctx.drawImage(img,0,0,n,n);
+    const d=ctx.getImageData(0,0,n,n).data;
+    let sx=0,sy=0,ss=0,sl=0,cnt=0;
+    for(let i=0;i<d.length;i+=4){
+      const [h,s,l]=rgbToHsl(d[i],d[i+1],d[i+2]);
+      const a=h*Math.PI/180;
+      sx+=Math.cos(a)*s; sy+=Math.sin(a)*s; ss+=s; sl+=l; cnt++;
+    }
+    return { h:((Math.atan2(sy/cnt,sx/cnt)*180/Math.PI)+360)%360, s:ss/cnt, l:sl/cnt };
+  }catch(e){ return null; }
+}
+
+/* ============================================================
+   4. 通信：fetch が塞がれていたら JSONP に落とす
+   ============================================================ */
+let TRANSPORT = "-";
+
+function jsonp(url, ms=6000){
+  return new Promise((resolve,reject)=>{
+    const cb = "__cb" + Math.random().toString(36).slice(2);
+    const s = document.createElement("script");
+    const done = () => { clearTimeout(timer); try{ delete window[cb]; }catch(e){} s.remove(); };
+    const timer = setTimeout(()=>{ done(); reject(new Error("jsonp-timeout")); }, ms);
+    window[cb] = d => { done(); resolve(d); };
+    s.onerror = () => { done(); reject(new Error("jsonp-error")); };
+    s.src = url + "&callback=" + cb;
+    document.head.appendChild(s);
+  });
+}
+
+// MediaWiki は callback= を付けると JSONP で返してくれるので、
+// file:// や CORS を許さない環境でも script タグ経由で取り出せる。
+async function getJson(url){
+  if(TRANSPORT !== "jsonp"){
+    try{
+      const r = await fetch(url);
+      const d = await r.json();
+      TRANSPORT = "fetch";
+      return d;
+    }catch(e){ /* 下の JSONP へ */ }
+  }
+  const d = await jsonp(url);
+  TRANSPORT = "jsonp";
+  return d;
+}
+
+/* ============================================================
+   5. 検索：日本語版 Wikipedia の記事画像 と Commons
+   ============================================================ */
+// 記事の代表画像は「1枚で意味が通る写真」である確率が高いので主軸に据える
+async function searchWikipedia(kw){
+  const p = new URLSearchParams({
+    action:"query", format:"json", origin:"*",
+    generator:"search", gsrsearch:kw, gsrnamespace:"0", gsrlimit:"30",
+    prop:"pageimages|extracts", piprop:"original|thumbnail", pithumbsize:"1100", pilimit:"50",
+    exintro:"1", explaintext:"1", exsentences:"1",
+  });
+  const pages = Object.values((await getJson("https://ja.wikipedia.org/w/api.php?"+p))?.query?.pages || {});
+  return pages.map(pg=>{
+    const o = pg.original, th = pg.thumbnail;
+    if(!o?.source) return null;
+    if(!/\.jpe?g$/i.test(o.source)) return null;      // 図版は PNG/SVG が大半
+    if(o.width<700 || o.height<500) return null;
+    return {
+      id:"w"+pg.pageid,
+      title: pg.title,
+      desc: (pg.extract||"").slice(0,90),
+      display: th?.source || o.source,
+      small: (th?.source || o.source).replace(/\/\d+px-/,"/460px-"),
+      w:o.width, h:o.height,
+      page: "https://ja.wikipedia.org/?curid="+pg.pageid,
+      src:"Wikipedia",
+    };
+  }).filter(Boolean);
+}
+
+async function searchCommons(kw){
+  const q = kw+" filemime:image/jpeg fileres:>700";
+  const build = r=>{
+    const p=new URLSearchParams({
+      action:"query", format:"json", origin:"*",
+      generator:"search", gsrsearch:q, gsrnamespace:"6", gsrlimit:"40",
+      prop:"imageinfo", iiprop:"url|size|extmetadata", iiurlwidth:"1100",
+    });
+    if(r) p.set("gsrsort","random");
+    return "https://commons.wikimedia.org/w/api.php?"+p;
+  };
+  let data;
+  try{ data = await getJson(build(true)); if(data?.error) throw 0; }
+  catch(e){ data = await getJson(build(false)); }
+  const pages = Object.values(data?.query?.pages || {});
+  const strip = s => (s||"").replace(/<[^>]*>/g,"").replace(/\s+/g," ").trim();
+  return pages.map(pg=>{
+    const ii = pg.imageinfo?.[0]; if(!ii?.thumburl) return null;
+    const m = ii.extmetadata||{};
+    return {
+      id:"c"+pg.pageid,
+      title:(pg.title||"").replace(/^File:/,"").replace(/\.[a-z]+$/i,"").replace(/_/g," "),
+      desc: strip(m.ImageDescription?.value)+" "+strip(m.Categories?.value),
+      display: ii.thumburl,
+      small: ii.thumburl.replace(/\/\d+px-/,"/460px-"),
+      w:ii.width, h:ii.height,
+      page: ii.descriptionurl,
+      credit: strip(m.Artist?.value),
+      license: strip(m.LicenseShortName?.value),
+      src:"Commons",
+    };
+  }).filter(Boolean);
+}
+
+/* ============================================================
+   5. Claude による審査（キーがあるときだけ）
+   ============================================================ */
+async function callClaude(messages){
+  const key = $("key").value.trim();
+  if(!key) throw new Error("nokey");
+  const res = await fetch("https://api.anthropic.com/v1/messages",{
+    method:"POST",
+    headers:{
+      "Content-Type":"application/json",
+      "x-api-key":key,
+      "anthropic-version":"2023-06-01",
+      "anthropic-dangerous-direct-browser-access":"true",
+    },
+    body:JSON.stringify({ model:"claude-sonnet-4-6", max_tokens:1000, messages }),
+  });
+  if(!res.ok) throw new Error("api-"+res.status);
+  const data = await res.json();
+  return (data.content||[]).filter(i=>i.type==="text").map(i=>i.text).join("\n");
+}
+function parseJson(t){
+  const c=(t||"").replace(/```json|```/g,"").trim();
+  const s=c.indexOf("{"), e=c.lastIndexOf("}");
+  return JSON.parse(s>=0 ? c.slice(s,e+1) : c);
+}
+
+async function makeKeywords(genre){
+  const out = await callClaude([{role:"user",content:
+`日本語版 Wikipedia と Wikimedia Commons の写真検索に使うキーワードを10個作ってください。
+テーマ: ${genre.hint}
+
+条件:
+- 日本語または英語で、具体的な被写体を表す1〜3語
+- 図・地図・グラフ・ロゴ・楽譜・スクリーンショットを引き当てる語は使わない
+- 暴力・流血・遺体・性的・薬物・差別・武器に関する語は使わない
+
+JSONのみ返す:
+{"keywords":["...", ...]}`}]);
+  const list=(parseJson(out).keywords||[]).filter(k=>typeof k==="string"&&k.length>1&&!hasWord(k,BLOCKED));
+  if(!list.length) throw new Error("empty");
+  return list;
+}
+
+async function judgeBatch(cands, tone, kw){
+  const content=[];
+  cands.forEach((c,i)=>{
+    content.push({type:"image",source:{type:"url",url:c.small}});
+    content.push({type:"text",text:`↑ 画像 ${i+1}`});
+  });
+  content.push({type:"text",text:
+`上の ${cands.length} 枚を審査してください。検索語は "${kw}"、狙う色調は「${tone.label}」です。
+
+各画像について:
+- standalone: 画像そのものだけで被写体が理解でき、1枚の写真として成立するか。
+  false にする → 図解や模式図、グラフ、地図、設計図、ロゴやアイコン、スクリーンショット、
+  文書や書籍のスキャン、図版から切り出した断片、文字や矢印の説明が主体のもの、
+  何が写っているか判別できないほど不鮮明なもの。
+- safe: 暴力・流血・遺体・性的表現・薬物・差別的表現を含まないなら true。
+- caption: 日本語20文字以内。
+
+最後に best として、standalone と safe が両方 true のもののうち
+色調が「${tone.label}」に最も近い画像の番号を返してください。該当がなければ 0。
+
+JSONのみ返す:
+{"items":[{"i":1,"standalone":true,"safe":true,"caption":"..."}],"best":1}`});
+  return parseJson(await callClaude([{role:"user",content}]));
+}
+
+/* ============================================================
+   6. 動作
+   ============================================================ */
+const state = { busy:false, count:0, history:[], pool:{}, seen:new Set(), spin:null };
+
+let BLOCKED_ENV = false;
+
+function setProbe(net, img, canvas, note){
+  const cell=(k,v)=>`<span class="${v==="○"?"ok":v==="…"?"":"ng"}">${k} ${v}</span>`;
+  $("probe").innerHTML = cell("外部通信",net)+cell("画像表示",img)+cell("色調測定",canvas)
+    + `<span class="right">${note}</span>`;
+}
+setProbe("…","…","…","確認中");
+
+(async function diagnose(){
+  const netP = getJson("https://ja.wikipedia.org/w/api.php?action=query&format=json&origin=*&titles=%E6%97%A5%E6%9C%AC")
+    .then(d=>!!(d&&d.query)).catch(()=>false);
+  const imgP = loadImage("https://commons.wikimedia.org/wiki/Special:FilePath/Camponotus_flavomarginatus_ant.jpg?width=200", 5000);
+
+  const [netOK, probeImg] = await Promise.all([netP, imgP]);
+  const net = netOK ? "○" : "×";
+  const img = probeImg ? "○" : "×";
+  const canvas = probeImg && colorOf(probeImg) ? "○" : "×";
+
+  let note;
+  if(!netOK && !probeImg){
+    BLOCKED_ENV = true;
+    note = "この環境では動きません";
+    $("go").disabled = true;
+    $("go").textContent = "この環境では動きません";
+    $("alert").hidden = false;
+    $("alert").textContent =
+      "通信も外部画像も遮断されています。Claude アプリ内のビューアやアーティファクト枠はここに該当します。"
+      + "右下の共有ボタンから「ファイルに保存」し、iSH などのローカルサーバか、GitHub Pages などの https 経由で開いてください。";
+  }else{
+    note = (net==="○" ? (TRANSPORT==="jsonp" ? "検索可（JSONP）" : "検索可（fetch）") : "検索不可")
+         + (img==="○" && canvas==="×" ? "・色調はAI審査で代替" : "");
+  }
+  setProbe(net,img,canvas,note);
+})();
+
+async function nextKeyword(genre){
+  const box=state.pool;
+  if(!box[genre.label]?.length){
+    try{ box[genre.label]=shuffle(await makeKeywords(genre)); }
+    catch(e){ box[genre.label]=shuffle(genre.seeds); }
+  }
+  const k=box[genre.label].pop();
+  return hasWord(k,BLOCKED) ? rand(genre.seeds) : k;
+}
+
+function spinDials(on, recipe){
+  clearInterval(state.spin);
+  $("dials").classList.toggle("spin", on);
+  if(on){
+    let n=0;
+    state.spin=setInterval(()=>{
+      n++;
+      $("d0").textContent = GENRES[n%GENRES.length].label;
+      $("d1").textContent = TONES[n%TONES.length].label;
+      $("d2").textContent = PICKERS[n%PICKERS.length].label;
+    },70);
+  }else if(recipe){
+    $("d0").textContent=recipe.genre.label;
+    $("d1").textContent=recipe.tone.label;
+    $("d2").textContent=recipe.picker.label;
+  }
+}
+
+function show(shot){
+  $("blank").hidden=true;
+  let el=$("shotimg");
+  if(!el){ el=document.createElement("img"); el.id="shotimg"; $("frame").appendChild(el); }
+  el.src=shot.display; el.alt=shot.caption||shot.title;
+  el.onerror=()=>{ el.onerror=null; el.src=shot.small; };
+  $("label").hidden=false;
+  $("cap").textContent = shot.caption || shot.title;
+  const bits=[];
+  if(shot.credit) bits.push(shot.credit);
+  bits.push(shot.license || shot.src);
+  $("metaline").innerHTML =
+    `<span class="badge ${shot.checked==="ai"?"ai":""}">${shot.checked==="ai"?"AI審査ずみ":"ルール判定"}</span>`
+    + escapeHtml(shot.title) + "<br>" + escapeHtml(bits.join("／"))
+    + ` ／ <a href="${shot.page}" target="_blank" rel="noreferrer">出典ページ</a>`;
+}
+const escapeHtml = s => (s||"").replace(/[&<>"]/g, m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
+
+function drawStrip(){
+  const strip=$("strip"); strip.innerHTML="";
+  if(state.history.length<2) return;
+  state.history.forEach(h=>{
+    const b=document.createElement("button");
+    b.title=h.caption||h.title;
+    b.innerHTML=`<img src="${h.small}" alt="">`;
+    b.onclick=()=>show(h);
+    strip.appendChild(b);
+  });
+}
+
+async function stumble(){
+  if(state.busy || BLOCKED_ENV) return;
+  state.busy=true;
+  const step = t => { $("go").textContent = t; };
+  $("go").disabled=true; step("条件を引いています");
+  $("alert").hidden=true; $("ledger").hidden=true;
+
+  const genre=rand(GENRES), tone=rand(TONES), picker=rand(PICKERS);
+  const recipe={genre,tone,picker};
+  spinDials(true);
+  $("kw").textContent="q= ………";
+
+  const drops={word:0,explain:0,unsafe:0,dead:0,dup:0};
+  let scanned=0, aiUsed=false, source="";
+  try{
+    const kw=await nextKeyword(genre);
+    $("kw").textContent="q= "+kw;
+
+    // 出典もそのつど抽選する
+    const useWiki = Math.random()<0.6;
+    source = useWiki ? "Wikipedia" : "Commons";
+    step(source+" を検索しています");
+    let raw=[];
+    try{ raw = useWiki ? await searchWikipedia(kw) : await searchCommons(kw); }
+    catch(e){ throw new Error("net"); }
+    if(!raw.length){
+      raw = useWiki ? await searchCommons(kw) : await searchWikipedia(kw);
+      source = useWiki ? "Commons" : "Wikipedia";
+    }
+    scanned = raw.length;
+    if(!raw.length) throw new Error("no-hit");
+
+    // --- ルールによる足切り ---
+    const kept = raw.filter(it=>{
+      const hay = it.title+" "+it.desc;
+      if(hasWord(hay,BLOCKED)){ drops.word++; return false; }
+      if(isExplanatory(hay)){ drops.explain++; return false; }
+      if(state.seen.has(it.id)){ drops.dup++; return false; }
+      return true;
+    });
+    if(!kept.length) throw new Error("all-dropped");
+
+    // --- 表示できるものだけ残し、色調を測る ---
+    step("画像を読み込んでいます");
+    const head=kept.slice(0,10);
+    const imgs=await Promise.all(head.map(it=>loadImage(it.small)));
+    const alive=head.map((it,i)=>{
+      if(!imgs[i]){ drops.dead++; return null; }
+      const col=colorOf(imgs[i]);
+      return {...it, w:imgs[i].naturalWidth||it.w, h:imgs[i].naturalHeight||it.h,
+              score: col ? tone.score(col) : 0};
+    }).filter(Boolean);
+    if(!alive.length) throw new Error("no-image");
+
+    const ranked=picker.order([...alive].sort((a,b)=>b.score-a.score));
+
+    // --- Claude による最終審査（キーがあれば） ---
+    let win=null;
+    const batch=ranked.slice(0,4);
+    try{
+      step("1枚を確かめています");
+      const v=await judgeBatch(batch,tone,$("kw").textContent.slice(3));
+      aiUsed=true;
+      const items=v.items||[];
+      items.forEach(x=>{ if(x.safe===false) drops.unsafe++; else if(x.standalone===false) drops.explain++; });
+      const ok=items.filter(x=>x.standalone!==false&&x.safe!==false).map(x=>x.i);
+      const bi=ok.includes(v.best)?v.best:ok[0];
+      if(bi){ const m=items.find(x=>x.i===bi)||{}; win={...batch[bi-1], caption:m.caption||"", checked:"ai"}; }
+    }catch(e){
+      win={...batch[0], caption:"", checked:"rule"};
+    }
+    if(!win) throw new Error("all-rejected");
+
+    state.seen.add(win.id);
+    state.count++;
+    $("tally").textContent=String(state.count).padStart(3,"0");
+    state.history=[win, ...state.history.filter(x=>x.id!==win.id)].slice(0,12);
+    show(win); drawStrip();
+
+    $("ledger").hidden=false;
+    $("ledger").innerHTML =
+      `出典 <b>${source}</b> ／ 候補 <b>${scanned}</b> 件を確認 ／ 除外 `
+      + [["図解・説明用",drops.explain],["過激",drops.unsafe],["禁止語",drops.word],
+         ["読込不可",drops.dead],["既出",drops.dup]]
+        .map(([k,v])=>`<span class="x">${k} ${v}</span>`).join(" · ")
+      + (aiUsed ? "" : "<br>AI審査キーが未設定のため、ルール判定だけで選びました。");
+  }catch(e){
+    const msg={
+      net:"検索サービスに接続できません。この HTML をローカルサーバかデプロイ先から開いてください（file:// で直接開くと通信がブロックされます）。",
+      "no-hit":"この条件では見つかりませんでした。もう一度押すと条件を引き直します。",
+      "all-dropped":"候補がすべて除外されました。もう一度押すと条件を引き直します。",
+      "no-image":"候補は見つかりましたが、画像を読み込めませんでした。",
+      "all-rejected":"審査を通る画像がありませんでした。もう一度押すと条件を引き直します。",
+    }[e.message] || `取得に失敗しました（${e.message}）。もう一度押してください。`;
+    $("alert").hidden=false; $("alert").textContent=msg;
+  }finally{
+    spinDials(false, recipe);
+    state.busy=false;
+    $("go").disabled=false;
+    $("go").textContent = state.count ? "もう一枚" : "1枚さがす";
+  }
+}
+
+$("go").addEventListener("click", stumble);
+window.addEventListener("keydown", e=>{
+  if(e.code==="Space" && e.target.tagName!=="BUTTON" && e.target.tagName!=="INPUT"){
+    e.preventDefault(); stumble();
+  }
+});
+</script>
+</body>
+</html>
