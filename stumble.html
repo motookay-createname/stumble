@@ -222,6 +222,16 @@ const rand = a => a[Math.floor(Math.random()*a.length)];
 function shuffle(a){ const x=[...a]; for(let i=x.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [x[i],x[j]]=[x[j],x[i]]; } return x; }
 const hasWord = (s,list)=>{ const t=(s||"").toLowerCase(); return list.some(w=>t.includes(w)); };
 
+// upload.wikimedia.org のサムネイル URL を組み立てる。
+// 元画像が要求幅より小さいと API は thumb ではなく原寸 URL を返すので、
+// その場合は /thumb/ 形式へ自前で変換する。放置すると原寸を並列で読みにいって落ちる。
+function thumbUrl(url, w){
+  if(!url) return url;
+  if(url.indexOf("/thumb/") >= 0) return url.replace(/\/\d+px-/, "/"+w+"px-");
+  const m = url.match(/^(https?:\/\/upload\.wikimedia\.org\/wikipedia\/[^/]+\/)([0-9a-f])\/([0-9a-f]{2})\/(.+)$/);
+  return m ? m[1]+"thumb/"+m[2]+"/"+m[3]+"/"+m[4]+"/"+w+"px-"+m[4] : url;
+}
+
 function rgbToHsl(r,g,b){
   r/=255; g/=255; b/=255;
   const mx=Math.max(r,g,b), mn=Math.min(r,g,b), l=(mx+mn)/2;
@@ -235,7 +245,7 @@ function rgbToHsl(r,g,b){
   return [h,s,l];
 }
 
-function loadImage(url, ms=9000){
+function loadImage(url, ms=14000){
   return new Promise(resolve=>{
     const img=new Image(); let done=false;
     const t=setTimeout(()=>{ if(!done){done=true;resolve(null);} }, ms);
@@ -325,7 +335,7 @@ async function searchWikipedia(kw){
       title: pg.title,
       desc: (pg.extract||"").slice(0,90),
       display: th?.source || o.source,
-      small: (th?.source || o.source).replace(/\/\d+px-/,"/460px-"),
+      small: thumbUrl(th?.source || o.source, 460),
       w:o.width, h:o.height,
       page: "https://ja.wikipedia.org/?curid="+pg.pageid,
       src:"Wikipedia",
@@ -357,7 +367,7 @@ async function searchCommons(kw){
       title:(pg.title||"").replace(/^File:/,"").replace(/\.[a-z]+$/i,"").replace(/_/g," "),
       desc: strip(m.ImageDescription?.value)+" "+strip(m.Categories?.value),
       display: ii.thumburl,
-      small: ii.thumburl.replace(/\/\d+px-/,"/460px-"),
+      small: thumbUrl(ii.thumburl, 460),
       w:ii.width, h:ii.height,
       page: ii.descriptionurl,
       credit: strip(m.Artist?.value),
@@ -442,17 +452,22 @@ const state = { busy:false, count:0, history:[], pool:{}, seen:new Set(), spin:n
 
 let BLOCKED_ENV = false;
 
-function setProbe(net, img, canvas, note){
+const PROBE = { net:"…", img:"…", canvas:"…", note:"確認中" };
+
+function setProbe(p){
+  if(p) Object.assign(PROBE, p);
   const cell=(k,v)=>`<span class="${v==="○"?"ok":v==="…"?"":"ng"}">${k} ${v}</span>`;
-  $("probe").innerHTML = cell("外部通信",net)+cell("画像表示",img)+cell("色調測定",canvas)
-    + `<span class="right">${note}</span>`;
+  $("probe").innerHTML = cell("外部通信",PROBE.net)+cell("画像表示",PROBE.img)+cell("色調測定",PROBE.canvas)
+    + `<span class="right">${PROBE.note}</span>`;
 }
-setProbe("…","…","…","確認中");
+setProbe();
 
 (async function diagnose(){
   const netP = getJson("https://ja.wikipedia.org/w/api.php?action=query&format=json&origin=*&titles=%E6%97%A5%E6%9C%AC")
     .then(d=>!!(d&&d.query)).catch(()=>false);
-  const imgP = loadImage("https://commons.wikimedia.org/wiki/Special:FilePath/Camponotus_flavomarginatus_ant.jpg?width=200", 5000);
+  // Special:FilePath は upload.wikimedia.org へ 302 する。
+  // リダイレクトを挟むと CORS 判定が落ちるため、色調測定の可否は直リンクで測る。
+  const imgP = loadImage("https://upload.wikimedia.org/wikipedia/commons/thumb/a/a7/Camponotus_flavomarginatus_ant.jpg/200px-Camponotus_flavomarginatus_ant.jpg", 8000);
 
   const [netOK, probeImg] = await Promise.all([netP, imgP]);
   const net = netOK ? "○" : "×";
@@ -473,7 +488,7 @@ setProbe("…","…","…","確認中");
     note = (net==="○" ? (TRANSPORT==="jsonp" ? "検索可（JSONP）" : "検索可（fetch）") : "検索不可")
          + (img==="○" && canvas==="×" ? "・色調はAI審査で代替" : "");
   }
-  setProbe(net,img,canvas,note);
+  setProbe({net,img,canvas,note});
 })();
 
 async function nextKeyword(genre){
@@ -553,7 +568,7 @@ async function stumble(){
     $("kw").textContent="q= "+kw;
 
     // 出典もそのつど抽選する
-    const useWiki = Math.random()<0.6;
+    const useWiki = Math.random()<0.75;
     source = useWiki ? "Wikipedia" : "Commons";
     step(source+" を検索しています");
     let raw=[];
@@ -578,15 +593,23 @@ async function stumble(){
 
     // --- 表示できるものだけ残し、色調を測る ---
     step("画像を読み込んでいます");
-    const head=kept.slice(0,10);
+    const head=kept.slice(0,8);
     const imgs=await Promise.all(head.map(it=>loadImage(it.small)));
     const alive=head.map((it,i)=>{
       if(!imgs[i]){ drops.dead++; return null; }
       const col=colorOf(imgs[i]);
       return {...it, w:imgs[i].naturalWidth||it.w, h:imgs[i].naturalHeight||it.h,
-              score: col ? tone.score(col) : 0};
+              colorOK: !!col, score: col ? tone.score(col) : 0};
     }).filter(Boolean);
     if(!alive.length) throw new Error("no-image");
+
+    // 起動時の診断より実データのほうが確かなので、色調測定の可否を上書きする
+    const canMeasure = alive.some(x=>x.colorOK);
+    if(canMeasure !== (PROBE.canvas==="○")){
+      setProbe({ canvas: canMeasure ? "○" : "×",
+                 note: canMeasure ? PROBE.note.replace("・色調はAI審査で代替","")
+                                  : PROBE.note + "・色調はAI審査で代替" });
+    }
 
     const ranked=picker.order([...alive].sort((a,b)=>b.score-a.score));
 
